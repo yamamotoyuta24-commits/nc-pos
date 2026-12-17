@@ -522,7 +522,7 @@
        ========================================== -->
   <script>
     // ★ ここに「NC-ドリンク」の最新GASウェブアプリURL（/exec）を設定してください
-    const GAS_ENDPOINT = "https://script.google.com/macros/s/AKfycbzn0oZMZLNkU6p1OVl1tcoNn6ZahHGcvFSvopifuR1wXnNFVjoq1XHC-mOYAf1dbMp0ug/exec";
+    const GAS_ENDPOINT = "https://script.google.com/macros/s/AKfycbzn0oZMZLNkU6p1OVl1tcoNn6ZahHGcvkT4-aF5C7T6r7d2Z0uC6V2eH4B9Z8P3M1Q/exec";
 
     const STORAGE_KEYS = {
       MASTER: "nc_pos_master_v2",
@@ -574,7 +574,7 @@
     };
 
     // ==========================================
-    // INITIALIZATION & ONLINE/OFFLINE LISTENERS
+    // INITIALIZATION & AUTO SYNC LISTENERS
     // ==========================================
     window.addEventListener("DOMContentLoaded", () => {
       loadLocalState();
@@ -584,13 +584,25 @@
       flushPendingQueue(false);
       updateClock();
       setInterval(updateClock, 1000);
+
       window.addEventListener("resize", () => {
         clampAllSeats();
         renderSeats();
       });
+
       window.addEventListener("online", () => {
-        syncMasterData(false);
+        syncSharedSessionsOnly();
         flushPendingQueue(false);
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) {
+          syncSharedSessionsOnly();
+        }
+      });
+
+      window.addEventListener("focus", () => {
+        syncSharedSessionsOnly();
       });
     });
 
@@ -644,6 +656,7 @@
       populateStaffDropdowns();
       renderCategoriesAndMenu();
       updateSizeButtonsUI();
+      updateHeaderSessionBanner();
     }
 
     function saveSeatsAndSessions() {
@@ -654,6 +667,117 @@
     function savePendingQueue() {
       localStorage.setItem(STORAGE_KEYS.PENDING_QUEUE, JSON.stringify(state.pendingQueue));
       updateSyncBadgeState();
+    }
+
+    // ==========================================
+    // SHARED SESSION MERGE & SYNC (A + SYNC-ON-DEMAND)
+    // ==========================================
+    function mergeRemoteSessions(remoteSessions) {
+      if (!remoteSessions || typeof remoteSessions !== "object") return;
+
+      const merged = {};
+      const allSeatIds = new Set([
+        ...Object.keys(state.sessions || {}),
+        ...Object.keys(remoteSessions || {})
+      ]);
+
+      allSeatIds.forEach(seatId => {
+        if (seatId === "TRAINING") {
+          if (state.sessions["TRAINING"]) merged["TRAINING"] = state.sessions["TRAINING"];
+          return;
+        }
+
+        const localSess = state.sessions[seatId];
+        const remoteSess = remoteSessions[seatId];
+
+        if (!remoteSess) {
+          // Remote cleared session (e.g. checked out or deleted)
+          return;
+        }
+
+        const localPending = localSess && Array.isArray(localSess.items)
+          ? localSess.items.filter(it => !it.ordered)
+          : [];
+
+        const remoteOrdered = Array.isArray(remoteSess.items)
+          ? remoteSess.items.filter(it => it.ordered)
+          : [];
+
+        merged[seatId] = {
+          seatId: remoteSess.seatId || seatId,
+          tableNo: remoteSess.tableNo || (localSess ? localSess.tableNo : seatId),
+          staffName: remoteSess.staffName || (localSess ? localSess.staffName : ""),
+          customerName: remoteSess.customerName || (localSess ? localSess.customerName : "Guest"),
+          guestCount: Number(remoteSess.guestCount) || (localSess ? localSess.guestCount : 1),
+          nationality: remoteSess.nationality || (localSess ? localSess.nationality : "Thai"),
+          items: [...remoteOrdered, ...localPending],
+          orderDiscount: remoteSess.orderDiscount || (localSess ? localSess.orderDiscount : { type: "amount", value: 0 })
+        };
+      });
+
+      state.sessions = merged;
+      saveSeatsAndSessions();
+      renderSeats();
+      updateHeaderSessionBanner();
+      renderCartUI();
+    }
+
+    function buildSharedSessionPayload(session) {
+      if (!session) return null;
+      const orderedItems = (session.items || []).filter(it => Boolean(it.ordered));
+      return {
+        seatId: session.seatId,
+        tableNo: session.tableNo,
+        staffName: session.staffName,
+        customerName: session.customerName,
+        guestCount: session.guestCount,
+        nationality: session.nationality,
+        items: orderedItems,
+        orderDiscount: session.orderDiscount || { type: "amount", value: 0 }
+      };
+    }
+
+    async function pushSessionToGas(seatId, sessionObj) {
+      if (!seatId || seatId === "TRAINING") return;
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        await fetch(GAS_ENDPOINT, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            action: "sync_session",
+            seatId: seatId,
+            session: sessionObj ? buildSharedSessionPayload(sessionObj) : null
+          })
+        });
+        clearTimeout(timer);
+      } catch (e) {}
+    }
+
+    async function fetchWithTimeout(url, timeoutMs) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs || 3500);
+      try {
+        const res = await fetch(url, { cache: "no-store", signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return await res.json();
+      } catch (e) {
+        clearTimeout(timer);
+        throw e;
+      }
+    }
+
+    async function syncSharedSessionsOnly() {
+      try {
+        const data = await fetchWithTimeout(GAS_ENDPOINT + "?action=sessions&t=" + Date.now(), 3000);
+        if (data && data.status === "success" && data.sessions) {
+          mergeRemoteSessions(data.sessions);
+        }
+      } catch (e) {}
     }
 
     // ==========================================
@@ -695,9 +819,7 @@
       }
 
       try {
-        const res = await fetch(GAS_ENDPOINT + "?t=" + Date.now(), { cache: "no-store" });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        const data = await res.json();
+        const data = await fetchWithTimeout(GAS_ENDPOINT + "?t=" + Date.now(), 4500);
         if (data && data.status === "success" && Array.isArray(data.menu)) {
           state.menu = data.menu;
           if (Array.isArray(data.staff) && data.staff.length > 0) {
@@ -710,6 +832,9 @@
           }));
           populateStaffDropdowns();
           renderCategoriesAndMenu();
+          if (data.sessions) {
+            mergeRemoteSessions(data.sessions);
+          }
           lastMasterMode = "Live";
           updateSyncBadgeState();
           return;
@@ -864,7 +989,6 @@
         ${rowsHtml}
       `;
 
-      // Try local LAN endpoint if configured
       let sentToLan = false;
       if (state.printerTarget) {
         let targetUrl = state.printerTarget;
@@ -892,12 +1016,13 @@
     }
 
     // ==========================================
-    // FLOOR MAP & SESSION SETUP
+    // FLOOR MAP & SESSION SETUP (WITH SYNC-ON-TAP)
     // ==========================================
-    function openFloorModal() {
+    async function openFloorModal() {
       document.getElementById("floorModal").classList.remove("hidden");
       clampAllSeats();
       renderSeats();
+      await syncSharedSessionsOnly();
     }
 
     function closeFloorModal() {
@@ -1053,8 +1178,11 @@
       });
     }
 
-    function selectSeatInModal(seatId) {
+    async function selectSeatInModal(seatId) {
       state.selectedModalSeatId = seatId;
+      // Sync latest shared session state on seat tap (safe fallback on timeout/offline)
+      await syncSharedSessionsOnly();
+
       const seat = state.seats.find(s => s.id === seatId);
       const session = state.sessions[seatId];
       document.getElementById("selectedSeatLabel").textContent = seat ? seat.name : "None";
@@ -1134,6 +1262,7 @@
       state.activeSeatId = seatId;
       state.isTrainingMode = false;
       saveSeatsAndSessions();
+      pushSessionToGas(seatId, state.sessions[seatId]);
       updateHeaderSessionBanner();
       renderCartUI();
       closeFloorModal();
@@ -1155,6 +1284,7 @@
             renderCartUI();
           }
           saveSeatsAndSessions();
+          pushSessionToGas(seatId, null);
           selectSeatInModal(seatId);
         }
       );
@@ -1437,6 +1567,7 @@
         () => {
           session.items.splice(idx, 1);
           saveSeatsAndSessions();
+          pushSessionToGas(session.seatId, session);
           renderCartUI();
         }
       );
@@ -1727,6 +1858,7 @@
       }
 
       saveSeatsAndSessions();
+      pushSessionToGas(session.seatId, session);
       renderCartUI();
       closeDiscountModal();
     }
@@ -1743,12 +1875,13 @@
       }
 
       saveSeatsAndSessions();
+      pushSessionToGas(session.seatId, session);
       renderCartUI();
       closeDiscountModal();
     }
 
     // ==========================================
-    // ORDER CONFIRMATION FLOW + KITCHEN PRINT
+    // ORDER CONFIRMATION FLOW + KITCHEN PRINT + SYNC
     // ==========================================
     function openOrderConfirmModal() {
       const session = getActiveSession();
@@ -1781,6 +1914,7 @@
       const newlyOrdered = session.items.filter(it => !it.ordered).map(it => ({ ...it }));
       session.items.forEach(it => { it.ordered = true; });
       saveSeatsAndSessions();
+      pushSessionToGas(session.seatId, session);
       renderCartUI();
       closeMobileCartSheet();
 
@@ -1978,6 +2112,7 @@
 
       const payload = {
         orderId: orderId,
+        seatId: session.seatId,
         tableNo: session.tableNo,
         customerName: session.customerName,
         guestCount: session.guestCount,

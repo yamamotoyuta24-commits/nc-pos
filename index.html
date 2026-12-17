@@ -27,6 +27,19 @@
         transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
       }
     }
+    @media print {
+      body > *:not(#kitchenPrintArea) { display: none !important; }
+      #kitchenPrintArea {
+        display: block !important;
+        position: static !important;
+        width: 80mm !important;
+        margin: 0 !important;
+        padding: 4mm !important;
+        font-family: monospace, sans-serif !important;
+        color: #000 !important;
+        background: #fff !important;
+      }
+    }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans h-screen flex flex-col overflow-hidden select-none">
@@ -49,8 +62,12 @@
       </div>
     </div>
 
-    <div class="flex items-center space-x-2 sm:space-x-3 shrink-0">
-      <button onclick="syncMasterData(true)" id="syncStatusBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-emerald-400 flex items-center space-x-1">
+    <div class="flex items-center space-x-1.5 sm:space-x-2.5 shrink-0">
+      <button onclick="openPrinterSettingsModal()" title="Kitchen Printer LAN Settings" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center space-x-1">
+        <span>🖨</span>
+        <span id="printerStatusLabel" class="hidden sm:inline">LAN</span>
+      </button>
+      <button onclick="handleSyncBadgeClick()" id="syncStatusBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-emerald-400 flex items-center space-x-1">
         <span id="syncDot" class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
         <span id="syncText">Syncing...</span>
       </button>
@@ -254,7 +271,6 @@
 
       <div id="discountTargetInfo" class="text-xs font-bold text-slate-500 bg-slate-50 p-2.5 rounded-xl border border-slate-200"></div>
 
-      <!-- Discount Type Switch -->
       <div class="grid grid-cols-2 gap-2">
         <button type="button" id="btnDiscTypeAmount" onclick="setDiscountType('amount')" class="py-2.5 rounded-xl border-2 font-black text-sm">
           Amount (-฿)
@@ -264,15 +280,12 @@
         </button>
       </div>
 
-      <!-- Value Input -->
       <div>
         <label id="discountValueLabel" class="block text-xs font-bold text-slate-700 mb-1">Discount Amount (฿)</label>
         <input type="number" id="discountValueInput" min="0" step="1" oninput="updateDiscountPreview()" placeholder="0" class="w-full border-2 border-slate-300 rounded-xl px-3 py-2.5 text-xl font-black text-right focus:outline-none focus:border-amber-500 select-text">
-        <!-- Quick Percent / Amount Chips -->
         <div id="discountQuickChips" class="flex flex-wrap gap-1.5 mt-2"></div>
       </div>
 
-      <!-- Live Preview -->
       <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 flex justify-between items-center">
         <span class="text-xs font-bold text-amber-900">Calculated Discount:</span>
         <span id="discountPreviewAmount" class="text-lg font-black text-red-600">-฿0</span>
@@ -325,7 +338,7 @@
       <h3 class="text-lg font-black text-slate-900 border-b pb-2">Confirm New Order</h3>
       <div id="orderConfirmList" class="max-h-60 overflow-y-auto space-y-1.5 text-sm"></div>
       <div id="orderConfirmStatus" class="hidden text-center py-3 bg-emerald-50 text-emerald-700 font-black rounded-xl border border-emerald-200">
-        ✅ Order Confirmed! Returning to Floor...
+        ✅ Order Confirmed & Sent to Kitchen!
       </div>
       <div id="orderConfirmActions" class="grid grid-cols-2 gap-2.5 pt-2">
         <button onclick="closeOrderConfirmModal()" class="py-3 rounded-xl bg-slate-200 font-bold text-slate-700">Back</button>
@@ -344,7 +357,6 @@
         <button onclick="closeCheckoutModal()" id="btnCloseCheckout" class="text-slate-400 hover:text-slate-600 text-2xl font-bold leading-none">&times;</button>
       </div>
 
-      <!-- Bill Breakdown -->
       <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1 text-sm">
         <div class="flex justify-between text-slate-600">
           <span>Subtotal</span>
@@ -360,7 +372,6 @@
         </div>
       </div>
 
-      <!-- Step 1: Cashier + Method Selection -->
       <div id="coStepSelect" class="space-y-3">
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">
@@ -381,7 +392,6 @@
         </div>
       </div>
 
-      <!-- Step 2A: Cash Payment Flow -->
       <div id="coStepCash" class="hidden space-y-3">
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Cash Received (฿)</label>
@@ -412,14 +422,12 @@
         </div>
       </div>
 
-      <!-- Step 2B: Scan QR Payment Flow -->
       <div id="coStepScan" class="hidden space-y-3">
         <div class="bg-sky-50 border border-sky-200 rounded-xl p-3 text-center space-y-1">
           <div class="text-xs font-black text-sky-900">PromptPay / Bank QR Scan</div>
           <div class="text-xs text-sky-700">Verify customer slip & capture photo below</div>
         </div>
 
-        <!-- Slip Camera Capture -->
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Slip Photo Capture</label>
           <input type="file" id="scanSlipInput" accept="image/*" capture="environment" onchange="handleSlipCapture(event)" class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-sky-100 file:text-sky-800">
@@ -448,11 +456,44 @@
         </div>
       </div>
 
-      <!-- Step 3: Processing / Done -->
       <div id="coStepDone" class="hidden py-6 text-center space-y-2">
         <div id="coDoneSpinner" class="text-3xl animate-spin inline-block">⏳</div>
         <div id="coDoneTitle" class="text-lg font-black text-slate-800">Processing...</div>
-        <div id="coDoneSub" class="text-xs text-slate-500">Sending log to Google Sheets</div>
+        <div id="coDoneSub" class="text-xs text-slate-500">Recording transaction...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       MODAL 6: LAN PRINTER & QUEUE SETTINGS MODAL
+       ========================================== -->
+  <div id="printerSettingsModal" class="hidden fixed inset-0 bg-slate-950/75 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl w-full max-w-sm p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b pb-2.5">
+        <h3 class="font-black text-base text-slate-800">🖨 Kitchen Printer & Offline Queue</h3>
+        <button onclick="closePrinterSettingsModal()" class="text-slate-400 hover:text-slate-600 text-2xl font-bold leading-none">&times;</button>
+      </div>
+
+      <div class="space-y-2">
+        <label class="block text-xs font-bold text-slate-700">LAN Printer IP / Endpoint URL</label>
+        <input type="text" id="printerIpInput" placeholder="e.g. 192.168.1.100 or http://192.168.1.100:9100" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500 select-text">
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+          Order確定時にローカルLAN宛てにキッチンレシピ伝票を送信します（直接LAN到達しない端末では印刷ビューが起動します）。
+        </p>
+      </div>
+
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between text-xs">
+        <span class="font-bold text-slate-600">Unsent Log Queue:</span>
+        <span id="modalPendingCount" class="font-black text-amber-600">0</span>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button onclick="flushPendingQueue(true)" class="py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs">
+          Retry Pending Logs
+        </button>
+        <button onclick="savePrinterSettings()" class="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs shadow">
+          Save Settings
+        </button>
       </div>
     </div>
   </div>
@@ -472,17 +513,24 @@
   </div>
 
   <!-- ==========================================
+       KITCHEN RECEIPT PRINT AREA (STAFF RECIPE ONLY)
+       ========================================== -->
+  <div id="kitchenPrintArea" class="hidden"></div>
+
+  <!-- ==========================================
        APPLICATION LOGIC
        ========================================== -->
   <script>
     // ★ ここに「NC-ドリンク」の最新GASウェブアプリURL（/exec）を設定してください
-    const GAS_ENDPOINT = "https://script.google.com/macros/s/AKfycbzn0oZMZLNkU6p1OVl1tcoNn6ZahHGcvFSvopifuR1wXnNFVjoq1XHC-mOYAf1dbMp0ug/exec";
+    const GAS_ENDPOINT = "https://script.google.com/macros/s/AKfycbzn0oZMZLNkU6p1OVl1tcoNn6ZahHGcvkT4-aF5C7T6r7d2Z0uC6V2eH4B9Z8P3M1Q/exec";
 
     const STORAGE_KEYS = {
       MASTER: "nc_pos_master_v2",
       SEATS: "nc_pos_seats_v2",
       SEAT_SIZE: "nc_pos_seat_size_v2",
-      SESSIONS: "nc_pos_sessions_v2"
+      SESSIONS: "nc_pos_sessions_v2",
+      PENDING_QUEUE: "nc_pos_pending_queue_v1",
+      PRINTER_TARGET: "nc_pos_printer_target_v1"
     };
 
     const DEFAULT_SEATS = [
@@ -510,6 +558,9 @@
       seats: [],
       seatSize: "M",
       sessions: {},
+      pendingQueue: [],
+      printerTarget: "",
+      isFlushingQueue: false,
       activeSeatId: null,
       selectedModalSeatId: null,
       selectedNationality: "Thai",
@@ -518,23 +569,28 @@
       currentCategory: "ALL",
       searchQuery: "",
       pinBuffer: "",
-      discountContext: null, // { mode: 'item' | 'order', index: number, type: 'amount' | 'percent', value: number }
+      discountContext: null,
       genericCallback: null
     };
 
     // ==========================================
-    // INITIALIZATION
+    // INITIALIZATION & ONLINE/OFFLINE LISTENERS
     // ==========================================
     window.addEventListener("DOMContentLoaded", () => {
       loadLocalState();
       renderCartContainers();
       renderSeats();
       syncMasterData(false);
+      flushPendingQueue(false);
       updateClock();
       setInterval(updateClock, 1000);
       window.addEventListener("resize", () => {
         clampAllSeats();
         renderSeats();
+      });
+      window.addEventListener("online", () => {
+        syncMasterData(false);
+        flushPendingQueue(false);
       });
     });
 
@@ -575,6 +631,16 @@
         state.sessions = {};
       }
 
+      try {
+        const q = JSON.parse(localStorage.getItem(STORAGE_KEYS.PENDING_QUEUE) || "[]");
+        state.pendingQueue = Array.isArray(q) ? q : [];
+      } catch (e) {
+        state.pendingQueue = [];
+      }
+
+      state.printerTarget = localStorage.getItem(STORAGE_KEYS.PRINTER_TARGET) || "";
+      updatePrinterLabel();
+      updateSyncBadgeState();
       populateStaffDropdowns();
       renderCategoriesAndMenu();
       updateSizeButtonsUI();
@@ -585,14 +651,48 @@
       localStorage.setItem(STORAGE_KEYS.SESSIONS, JSON.stringify(state.sessions));
     }
 
+    function savePendingQueue() {
+      localStorage.setItem(STORAGE_KEYS.PENDING_QUEUE, JSON.stringify(state.pendingQueue));
+      updateSyncBadgeState();
+    }
+
     // ==========================================
-    // SWR MASTER DATA SYNC (doGet)
+    // SWR MASTER DATA SYNC (doGet) & OFFLINE QUEUE
     // ==========================================
-    async function syncMasterData(manual) {
+    let lastMasterMode = "Syncing...";
+
+    function updateSyncBadgeState() {
       const dot = document.getElementById("syncDot");
       const text = document.getElementById("syncText");
-      dot.className = "w-2 h-2 rounded-full bg-amber-400 inline-block animate-pulse";
-      text.textContent = "Syncing...";
+      const pendingCount = state.pendingQueue.length;
+      const modalPending = document.getElementById("modalPendingCount");
+      if (modalPending) modalPending.textContent = pendingCount;
+
+      if (pendingCount > 0) {
+        dot.className = "w-2 h-2 rounded-full bg-red-400 inline-block animate-pulse";
+        text.textContent = `Pending (${pendingCount})`;
+      } else if (lastMasterMode === "Live") {
+        dot.className = "w-2 h-2 rounded-full bg-emerald-400 inline-block";
+        text.textContent = "Live";
+      } else if (lastMasterMode === "Cache") {
+        dot.className = "w-2 h-2 rounded-full bg-amber-400 inline-block";
+        text.textContent = "Cache";
+      } else {
+        dot.className = "w-2 h-2 rounded-full bg-amber-400 inline-block animate-pulse";
+        text.textContent = lastMasterMode;
+      }
+    }
+
+    function handleSyncBadgeClick() {
+      syncMasterData(true);
+      flushPendingQueue(true);
+    }
+
+    async function syncMasterData(manual) {
+      if (state.pendingQueue.length === 0) {
+        lastMasterMode = "Syncing...";
+        updateSyncBadgeState();
+      }
 
       try {
         const res = await fetch(GAS_ENDPOINT + "?t=" + Date.now(), { cache: "no-store" });
@@ -610,15 +710,62 @@
           }));
           populateStaffDropdowns();
           renderCategoriesAndMenu();
-          dot.className = "w-2 h-2 rounded-full bg-emerald-400 inline-block";
-          text.textContent = "Live";
+          lastMasterMode = "Live";
+          updateSyncBadgeState();
           return;
         }
         throw new Error("Invalid payload");
       } catch (err) {
-        dot.className = "w-2 h-2 rounded-full bg-amber-400 inline-block";
-        text.textContent = "Cache";
+        lastMasterMode = "Cache";
+        updateSyncBadgeState();
       }
+    }
+
+    function enqueuePayload(payload) {
+      if (!payload.orderId) {
+        payload.orderId = "NC-" + String(Date.now()).slice(-6);
+      }
+      const exists = state.pendingQueue.some(item => item.orderId === payload.orderId);
+      if (!exists) {
+        state.pendingQueue.push(payload);
+        savePendingQueue();
+      }
+    }
+
+    async function flushPendingQueue(manual) {
+      if (state.isFlushingQueue || state.pendingQueue.length === 0) {
+        updateSyncBadgeState();
+        return;
+      }
+      if (!navigator.onLine && !manual) {
+        updateSyncBadgeState();
+        return;
+      }
+
+      state.isFlushingQueue = true;
+      const remaining = [];
+
+      for (let i = 0; i < state.pendingQueue.length; i++) {
+        const item = state.pendingQueue[i];
+        try {
+          await fetch(GAS_ENDPOINT, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "text/plain" },
+            body: JSON.stringify(item)
+          });
+        } catch (err) {
+          remaining.push(item);
+          for (let j = i + 1; j < state.pendingQueue.length; j++) {
+            remaining.push(state.pendingQueue[j]);
+          }
+          break;
+        }
+      }
+
+      state.pendingQueue = remaining;
+      state.isFlushingQueue = false;
+      savePendingQueue();
     }
 
     function populateStaffDropdowns() {
@@ -641,6 +788,107 @@
         activeWorkers.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join("");
       cashTipSelect.innerHTML = tipOptions;
       scanTipSelect.innerHTML = tipOptions;
+    }
+
+    // ==========================================
+    // KITCHEN PRINTER LAN SETTINGS & PRINT
+    // ==========================================
+    function openPrinterSettingsModal() {
+      document.getElementById("printerIpInput").value = state.printerTarget || "";
+      updateSyncBadgeState();
+      document.getElementById("printerSettingsModal").classList.remove("hidden");
+    }
+
+    function closePrinterSettingsModal() {
+      document.getElementById("printerSettingsModal").classList.add("hidden");
+    }
+
+    function savePrinterSettings() {
+      const val = document.getElementById("printerIpInput").value.trim();
+      state.printerTarget = val;
+      localStorage.setItem(STORAGE_KEYS.PRINTER_TARGET, val);
+      updatePrinterLabel();
+      closePrinterSettingsModal();
+    }
+
+    function updatePrinterLabel() {
+      const el = document.getElementById("printerStatusLabel");
+      if (!el) return;
+      el.textContent = state.printerTarget ? "LAN On" : "LAN";
+    }
+
+    function buildKitchenTicketText(session, newlyOrderedItems) {
+      const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const lines = [
+        "=== KITCHEN ORDER ===",
+        `Seat : ${session.tableNo}`,
+        `Staff: ${session.staffName}`,
+        `Time : ${timeStr}`,
+        "---------------------"
+      ];
+      newlyOrderedItems.forEach(it => {
+        lines.push(`${it.name}  x${it.quantity}`);
+        const memo = String(it.kitchenMemo || "").trim();
+        if (memo !== "") {
+          lines.push(`  * ${memo}`);
+        }
+      });
+      lines.push("=====================");
+      return lines.join("\n");
+    }
+
+    async function sendKitchenOrderPrint(session, newlyOrderedItems) {
+      if (!newlyOrderedItems || newlyOrderedItems.length === 0) return;
+
+      const printArea = document.getElementById("kitchenPrintArea");
+      const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+      const rowsHtml = newlyOrderedItems.map(it => {
+        const memo = String(it.kitchenMemo || "").trim();
+        return `
+          <div style="margin-bottom:6px;padding-bottom:4px;border-bottom:1px dashed #999;">
+            <div style="font-size:15px;font-weight:bold;">${escapeHtml(it.name)} × ${it.quantity}</div>
+            ${memo !== "" ? `<div style="font-size:12px;margin-top:2px;padding-left:6px;">※ ${escapeHtml(memo)}</div>` : ""}
+          </div>
+        `;
+      }).join("");
+
+      printArea.innerHTML = `
+        <div style="font-size:16px;font-weight:bold;text-align:center;border-bottom:2px solid #000;padding-bottom:4px;margin-bottom:6px;">
+          KITCHEN TICKET
+        </div>
+        <div style="font-size:12px;margin-bottom:6px;">
+          <div>Seat: <b>${escapeHtml(session.tableNo)}</b> | Staff: <b>${escapeHtml(session.staffName)}</b></div>
+          <div>Time: ${escapeHtml(timeStr)}</div>
+        </div>
+        ${rowsHtml}
+      `;
+
+      // Try local LAN endpoint if configured
+      let sentToLan = false;
+      if (state.printerTarget) {
+        let targetUrl = state.printerTarget;
+        if (!/^https?:\/\//i.test(targetUrl)) {
+          targetUrl = "http://" + targetUrl + ":9100";
+        }
+        try {
+          await fetch(targetUrl, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "text/plain" },
+            body: buildKitchenTicketText(session, newlyOrderedItems)
+          });
+          sentToLan = true;
+        } catch (e) {
+          sentToLan = false;
+        }
+      }
+
+      if (!sentToLan) {
+        try {
+          window.print();
+        } catch (e) {}
+      }
     }
 
     // ==========================================
@@ -1142,7 +1390,6 @@
       const product = state.menu.find(m => m.id === menuId);
       if (!product || !product.hasPrice) return;
 
-      // 未確定アイテムに同一商品・割引なしがあれば数量加算
       const existingIdx = session.items.findIndex(it =>
         it.menuId === product.id &&
         !it.ordered &&
@@ -1158,6 +1405,7 @@
           category: product.category,
           price: Number(product.price) || 0,
           unitCost: Number(product.totalCost) || 0,
+          kitchenMemo: String(product.kitchenMemo || "").trim(),
           quantity: 1,
           ordered: false,
           discount: { type: "amount", value: 0 }
@@ -1500,7 +1748,7 @@
     }
 
     // ==========================================
-    // ORDER CONFIRMATION FLOW
+    // ORDER CONFIRMATION FLOW + KITCHEN PRINT
     // ==========================================
     function openOrderConfirmModal() {
       const session = getActiveSession();
@@ -1530,10 +1778,13 @@
     function finalizeOrderItems() {
       const session = getActiveSession();
       if (!session) return;
+      const newlyOrdered = session.items.filter(it => !it.ordered).map(it => ({ ...it }));
       session.items.forEach(it => { it.ordered = true; });
       saveSeatsAndSessions();
       renderCartUI();
       closeMobileCartSheet();
+
+      sendKitchenOrderPrint(session, newlyOrdered);
 
       document.getElementById("orderConfirmActions").classList.add("hidden");
       document.getElementById("orderConfirmStatus").classList.remove("hidden");
@@ -1551,7 +1802,6 @@
       const session = getActiveSession();
       if (!session || session.items.length === 0) return;
 
-      // Training Mode: skip Cash/Scan/Tip and send ฿0 inventory log immediately
       if (state.isTrainingMode) {
         submitOrderToGas("Training", 0, "No Tip", "Staff Training");
         return;
@@ -1748,18 +1998,16 @@
         status: isTraining ? "Training" : "Completed"
       };
 
-      fetch(GAS_ENDPOINT, {
-        method: "POST",
-        mode: "no-cors",
-        headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify(payload)
-      }).catch(() => {});
+      enqueuePayload(payload);
+      flushPendingQueue(false);
 
       setTimeout(() => {
         spinner.textContent = "✅";
         spinner.classList.remove("animate-spin");
         title.textContent = isTraining ? "Training Logged!" : "Payment Completed!";
-        sub.textContent = `Order ID: ${orderId}`;
+        sub.textContent = state.pendingQueue.length > 0
+          ? `Saved offline (${state.pendingQueue.length} pending)`
+          : `Order ID: ${orderId}`;
 
         delete state.sessions[state.activeSeatId];
         state.activeSeatId = null;

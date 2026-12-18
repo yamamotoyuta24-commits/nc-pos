@@ -158,7 +158,7 @@
         </div>
         <div class="flex items-center space-x-2">
           <button onclick="confirmCloseDay()" class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-black px-3 py-1.5 rounded-lg shadow">
-            締め / Close
+            Close Day
           </button>
           <button onclick="toggleEditMode()" id="btnToggleEdit" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-600">
             ⚙ Edit
@@ -507,8 +507,8 @@
   <div id="closeDayStatusModal" class="hidden fixed inset-0 bg-slate-950/80 flex items-center justify-center p-4 z-50">
     <div class="bg-white rounded-2xl w-full max-w-sm p-6 shadow-2xl text-center space-y-3">
       <div id="closeDaySpinner" class="text-3xl animate-spin inline-block">⏳</div>
-      <h3 id="closeDayTitle" class="text-lg font-black text-slate-900">締め処理を実行中...</h3>
-      <p id="closeDaySub" class="text-xs text-slate-500">集計・メール送信・LINE通知・レジ金確認シート反映を行っています</p>
+      <h3 id="closeDayTitle" class="text-lg font-black text-slate-900">Closing Day...</h3>
+      <p id="closeDaySub" class="text-xs text-slate-500">Aggregating sales, sending email/LINE reports, and updating Cash Register...</p>
     </div>
   </div>
 
@@ -683,18 +683,18 @@
       updateSyncBadgeState();
     }
 
-    // ==========================================
-    // CLOSE DAY (締め作業) FLOW
+ // ==========================================
+    // CLOSE DAY FLOW
     // ==========================================
     function confirmCloseDay() {
       openGenericConfirm(
-        "締め作業に入りますか？",
-        "本日の会計データをメール・LINEへ送信し、Cash Register「レジ金確認」タブへ反映します。",
+        "Start End-of-Day Closing?",
+        "Send today's accounting summary via email and LINE, and update the Cash Register sheet.",
         () => {
           executeCloseDay();
         }
       );
-      document.getElementById("genericConfirmOkBtn").textContent = "はい";
+      document.getElementById("genericConfirmOkBtn").textContent = "Yes";
     }
 
     async function executeCloseDay() {
@@ -705,8 +705,8 @@
 
       spinner.textContent = "⏳";
       spinner.classList.add("animate-spin");
-      title.textContent = "締め処理を実行中...";
-      sub.textContent = "集計・メール送信・LINE通知・レジ金確認シート反映を行っています";
+      title.textContent = "Closing Day...";
+      sub.textContent = "Aggregating sales, sending email/LINE reports, and updating Cash Register...";
       modal.classList.remove("hidden");
 
       try {
@@ -724,8 +724,8 @@
 
       spinner.textContent = "✅";
       spinner.classList.remove("animate-spin");
-      title.textContent = "締め送信完了！";
-      sub.textContent = "「レジ金確認」タブを開きます...";
+      title.textContent = "Closing Completed!";
+      sub.textContent = "Opening Cash Register...";
 
       setTimeout(() => {
         modal.classList.add("hidden");

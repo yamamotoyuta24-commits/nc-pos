@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <title>NC-POS | TipsyCatCafe</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
@@ -30,6 +33,23 @@
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans h-screen flex flex-col overflow-hidden select-none">
+
+  <!-- ==========================================
+       UPDATE VERSION BANNER
+       ========================================== -->
+  <div id="updateAvailableBanner" class="hidden bg-amber-400 text-slate-950 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 shadow-md z-50 shrink-0 border-b border-amber-500">
+    <div class="text-xs sm:text-sm font-black truncate">
+      🔄 New NC-POS version available (<span id="remoteVersionLabel"></span>). Local orders & queue are safe.
+    </div>
+    <div class="flex items-center space-x-2 shrink-0">
+      <button onclick="applyAppUpdateReload()" class="bg-slate-950 hover:bg-slate-800 text-amber-400 text-xs font-black px-3 py-1.5 rounded-lg shadow">
+        Update Now
+      </button>
+      <button onclick="dismissUpdateBanner()" class="text-slate-900 hover:text-black text-xs font-bold px-2 py-1">
+        Later
+      </button>
+    </div>
+  </div>
 
   <!-- ==========================================
        TOP HEADER BAR
@@ -477,6 +497,11 @@
         <span id="modalPendingCount" class="font-black text-amber-600">0</span>
       </div>
 
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex items-center justify-between text-[11px]">
+        <span class="font-bold text-slate-500">App Build:</span>
+        <span id="modalAppVersion" class="font-mono font-bold text-slate-700"></span>
+      </div>
+
       <button type="button" id="btnTestPrint" onclick="runTestRawbtPrint()" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black text-xs shadow">
         🧪 Test Print (RawBT WS)
       </button>
@@ -521,6 +546,7 @@
        APPLICATION LOGIC
        ========================================== -->
   <script>
+    const APP_VERSION = "2026.12.24-rawbt-ws-1";
     const GAS_ENDPOINT = "https://script.google.com/macros/s/AKfycbzn0oZMZLNkU6p1OVl1tcoNn6ZahHGcvFSvopifuR1wXnNFVjoq1XHC-mOYAf1dbMp0ug/exec";
     const CASH_REGISTER_URL = "https://docs.google.com/spreadsheets/d/1xmPgW6zBOPEBJN56xKvPa4zjj8eElnlRd26HEAJDomg/edit?gid=0#gid=0";
     const DEFAULT_RAWBT_WS_URL = "ws://192.168.1.106:40213";
@@ -531,7 +557,9 @@
       SEAT_SIZE: "nc_pos_seat_size_v2",
       SESSIONS: "nc_pos_sessions_v2",
       PENDING_QUEUE: "nc_pos_pending_queue_v1",
-      PRINTER_TARGET: "nc_pos_printer_target_v1"
+      PRINTER_TARGET: "nc_pos_printer_target_v1",
+      SEEN_VERSION: "nc_pos_seen_version_v1",
+      DISMISSED_VERSION: "nc_pos_dismissed_version_v1"
     };
 
     const DEFAULT_SEATS = [
@@ -571,7 +599,8 @@
       searchQuery: "",
       pinBuffer: "",
       discountContext: null,
-      genericCallback: null
+      genericCallback: null,
+      pendingRemoteVersion: null
     };
 
     // ==========================================
@@ -581,10 +610,14 @@
       loadLocalState();
       renderCartContainers();
       renderSeats();
+      checkVersionMismatchOnBoot();
       syncMasterData(false);
       flushPendingQueue(false);
       updateClock();
       setInterval(updateClock, 1000);
+      setInterval(() => {
+        if (!document.hidden) checkRemoteVersionMismatch();
+      }, 60000);
 
       window.addEventListener("resize", () => {
         clampAllSeats();
@@ -594,16 +627,19 @@
       window.addEventListener("online", () => {
         syncSharedSessionsOnly();
         flushPendingQueue(false);
+        checkRemoteVersionMismatch();
       });
 
       document.addEventListener("visibilitychange", () => {
         if (!document.hidden) {
           syncSharedSessionsOnly();
+          checkRemoteVersionMismatch();
         }
       });
 
       window.addEventListener("focus", () => {
         syncSharedSessionsOnly();
+        checkRemoteVersionMismatch();
       });
     });
 
@@ -669,6 +705,80 @@
     function savePendingQueue() {
       localStorage.setItem(STORAGE_KEYS.PENDING_QUEUE, JSON.stringify(state.pendingQueue));
       updateSyncBadgeState();
+    }
+
+    // ==========================================
+    // VERSION MISMATCH DETECTION (NON-DESTRUCTIVE)
+    // ==========================================
+    function hasAnyUnsavedCartItems() {
+      return Object.values(state.sessions || {}).some(sess =>
+        sess && Array.isArray(sess.items) && sess.items.some(it => !it.ordered)
+      );
+    }
+
+    function checkVersionMismatchOnBoot() {
+      try {
+        const seenVer = localStorage.getItem(STORAGE_KEYS.SEEN_VERSION);
+        localStorage.setItem(STORAGE_KEYS.SEEN_VERSION, APP_VERSION);
+        if (seenVer && seenVer !== APP_VERSION) {
+          try { localStorage.removeItem(STORAGE_KEYS.MASTER); } catch (e) {}
+        }
+      } catch (e) {}
+    }
+
+    function showUpdateBanner(remoteVersion) {
+      const dismissed = localStorage.getItem(STORAGE_KEYS.DISMISSED_VERSION);
+      if (dismissed === remoteVersion) return;
+      state.pendingRemoteVersion = remoteVersion;
+      const label = document.getElementById("remoteVersionLabel");
+      if (label) label.textContent = remoteVersion;
+      const banner = document.getElementById("updateAvailableBanner");
+      if (banner) banner.classList.remove("hidden");
+    }
+
+    function dismissUpdateBanner() {
+      if (state.pendingRemoteVersion) {
+        localStorage.setItem(STORAGE_KEYS.DISMISSED_VERSION, state.pendingRemoteVersion);
+      }
+      const banner = document.getElementById("updateAvailableBanner");
+      if (banner) banner.classList.add("hidden");
+    }
+
+    function applyAppUpdateReload() {
+      try {
+        localStorage.removeItem(STORAGE_KEYS.MASTER);
+        localStorage.removeItem(STORAGE_KEYS.DISMISSED_VERSION);
+      } catch (e) {}
+      const url = new URL(window.location.href);
+      url.searchParams.set("v", Date.now().toString());
+      window.location.replace(url.toString());
+    }
+
+    async function checkRemoteVersionMismatch() {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3000);
+        const res = await fetch("/index.html?_v=" + Date.now(), {
+          cache: "no-store",
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (!res.ok) return;
+        const htmlText = await res.text();
+        const match = htmlText.match(/const\s+APP_VERSION\s*=\s*["']([^"']+)["']/);
+        if (match && match[1] && match[1] !== APP_VERSION) {
+          const remoteVer = match[1];
+          if (!hasAnyUnsavedCartItems()) {
+            const autoKey = "nc_pos_auto_reloaded_" + remoteVer;
+            if (!sessionStorage.getItem(autoKey)) {
+              sessionStorage.setItem(autoKey, "1");
+              applyAppUpdateReload();
+              return;
+            }
+          }
+          showUpdateBanner(remoteVer);
+        }
+      } catch (e) {}
     }
 
     // ==========================================
@@ -861,6 +971,7 @@
     function handleSyncBadgeClick() {
       syncMasterData(true);
       flushPendingQueue(true);
+      checkRemoteVersionMismatch();
     }
 
     async function syncMasterData(manual) {
@@ -879,12 +990,16 @@
           localStorage.setItem(STORAGE_KEYS.MASTER, JSON.stringify({
             menu: state.menu,
             staff: state.staff,
+            version: APP_VERSION,
             updatedAt: Date.now()
           }));
           populateStaffDropdowns();
           renderCategoriesAndMenu();
           if (data.sessions) {
             mergeRemoteSessions(data.sessions);
+          }
+          if (data.appVersion && data.appVersion !== APP_VERSION) {
+            showUpdateBanner(data.appVersion);
           }
           lastMasterMode = "Live";
           updateSyncBadgeState();
@@ -989,6 +1104,8 @@
     function openPrinterSettingsModal() {
       const input = document.getElementById("printerIpInput");
       input.value = state.printerTarget || DEFAULT_RAWBT_WS_URL;
+      const verEl = document.getElementById("modalAppVersion");
+      if (verEl) verEl.textContent = APP_VERSION;
       setPrinterTestStatus("", "");
       updateSyncBadgeState();
       document.getElementById("printerSettingsModal").classList.remove("hidden");

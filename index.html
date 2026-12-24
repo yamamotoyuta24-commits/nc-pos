@@ -27,19 +27,6 @@
         transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
       }
     }
-    @media print {
-      body > *:not(#kitchenPrintArea) { display: none !important; }
-      #kitchenPrintArea {
-        display: block !important;
-        position: static !important;
-        width: 80mm !important;
-        margin: 0 !important;
-        padding: 4mm !important;
-        font-family: monospace, sans-serif !important;
-        color: #000 !important;
-        background: #fff !important;
-      }
-    }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans h-screen flex flex-col overflow-hidden select-none">
@@ -63,9 +50,9 @@
     </div>
 
     <div class="flex items-center space-x-1.5 sm:space-x-2.5 shrink-0">
-      <button onclick="openPrinterSettingsModal()" title="Kitchen Printer LAN Settings" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center space-x-1">
+      <button onclick="openPrinterSettingsModal()" title="RawBT WebSocket Bridge Settings" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center space-x-1">
         <span>🖨</span>
-        <span id="printerStatusLabel" class="hidden sm:inline">LAN</span>
+        <span id="printerStatusLabel" class="hidden sm:inline">RawBT</span>
       </button>
       <button onclick="handleSyncBadgeClick()" id="syncStatusBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-emerald-400 flex items-center space-x-1">
         <span id="syncDot" class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
@@ -340,9 +327,7 @@
     <div class="bg-white rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-4">
       <h3 class="text-lg font-black text-slate-900 border-b pb-2">Confirm New Order</h3>
       <div id="orderConfirmList" class="max-h-60 overflow-y-auto space-y-1.5 text-sm"></div>
-      <div id="orderConfirmStatus" class="hidden text-center py-3 bg-emerald-50 text-emerald-700 font-black rounded-xl border border-emerald-200">
-        ✅ Order Confirmed & Sent to Kitchen!
-      </div>
+      <div id="orderConfirmStatus" class="hidden text-center py-3 rounded-xl border font-black"></div>
       <div id="orderConfirmActions" class="grid grid-cols-2 gap-2.5 pt-2">
         <button onclick="closeOrderConfirmModal()" class="py-3 rounded-xl bg-slate-200 font-bold text-slate-700">Back</button>
         <button onclick="finalizeOrderItems()" class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black shadow">Confirm Order</button>
@@ -468,33 +453,39 @@
   </div>
 
   <!-- ==========================================
-       MODAL 6: LAN PRINTER & QUEUE SETTINGS MODAL
+       MODAL 6: RAWBT WEBSOCKET BRIDGE & QUEUE SETTINGS MODAL
        ========================================== -->
   <div id="printerSettingsModal" class="hidden fixed inset-0 bg-slate-950/75 flex items-center justify-center p-4 z-50">
     <div class="bg-white rounded-2xl w-full max-w-sm p-5 shadow-2xl space-y-4">
       <div class="flex items-center justify-between border-b pb-2.5">
-        <h3 class="font-black text-base text-slate-800">🖨 Kitchen Printer & Offline Queue</h3>
+        <h3 class="font-black text-base text-slate-800">🖨 RawBT Bridge & Offline Queue</h3>
         <button onclick="closePrinterSettingsModal()" class="text-slate-400 hover:text-slate-600 text-2xl font-bold leading-none">&times;</button>
       </div>
 
       <div class="space-y-2">
-        <label class="block text-xs font-bold text-slate-700">LAN Printer IP / Endpoint URL</label>
-        <input type="text" id="printerIpInput" placeholder="e.g. 192.168.1.100 or http://192.168.1.100:9100" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500 select-text">
+        <label class="block text-xs font-bold text-slate-700">Server for RawBT WebSocket URL</label>
+        <input type="text" id="printerIpInput" placeholder="192.168.1.106:40213 or ws://192.168.1.106:40213" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500 select-text">
         <p class="text-[11px] text-slate-500 leading-relaxed">
-          Order確定時にローカルLAN宛てにキッチンレシピ伝票を送信します（直接LAN到達しない端末では印刷ビューが起動します）。
+          Order確定時にAndroid中継機（Server for RawBT WS API）へ送信します。失敗時はAirPrintを開かずエラーを表示します。
         </p>
       </div>
+
+      <div id="printerTestStatus" class="hidden text-xs font-bold rounded-xl px-3 py-2 border"></div>
 
       <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between text-xs">
         <span class="font-bold text-slate-600">Unsent Log Queue:</span>
         <span id="modalPendingCount" class="font-black text-amber-600">0</span>
       </div>
 
+      <button type="button" id="btnTestPrint" onclick="runTestRawbtPrint()" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black text-xs shadow">
+        🧪 Test Print (RawBT WS)
+      </button>
+
       <div class="grid grid-cols-2 gap-2 pt-1">
-        <button onclick="flushPendingQueue(true)" class="py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs">
+        <button type="button" onclick="flushPendingQueue(true)" class="py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs">
           Retry Pending Logs
         </button>
-        <button onclick="savePrinterSettings()" class="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs shadow">
+        <button type="button" onclick="savePrinterSettings()" class="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs shadow">
           Save Settings
         </button>
       </div>
@@ -527,16 +518,12 @@
   </div>
 
   <!-- ==========================================
-       KITCHEN RECEIPT PRINT AREA (STAFF RECIPE ONLY)
-       ========================================== -->
-  <div id="kitchenPrintArea" class="hidden"></div>
-
-  <!-- ==========================================
        APPLICATION LOGIC
        ========================================== -->
   <script>
     const GAS_ENDPOINT = "https://script.google.com/macros/s/AKfycbzn0oZMZLNkU6p1OVl1tcoNn6ZahHGcvFSvopifuR1wXnNFVjoq1XHC-mOYAf1dbMp0ug/exec";
     const CASH_REGISTER_URL = "https://docs.google.com/spreadsheets/d/1xmPgW6zBOPEBJN56xKvPa4zjj8eElnlRd26HEAJDomg/edit?gid=0#gid=0";
+    const DEFAULT_RAWBT_WS_URL = "ws://192.168.1.106:40213";
 
     const STORAGE_KEYS = {
       MASTER: "nc_pos_master_v2",
@@ -573,7 +560,7 @@
       seatSize: "M",
       sessions: {},
       pendingQueue: [],
-      printerTarget: "",
+      printerTarget: DEFAULT_RAWBT_WS_URL,
       isFlushingQueue: false,
       activeSeatId: null,
       selectedModalSeatId: null,
@@ -664,7 +651,8 @@
         state.pendingQueue = [];
       }
 
-      state.printerTarget = localStorage.getItem(STORAGE_KEYS.PRINTER_TARGET) || "";
+      const savedPrinterTarget = (localStorage.getItem(STORAGE_KEYS.PRINTER_TARGET) || "").trim();
+      state.printerTarget = savedPrinterTarget || DEFAULT_RAWBT_WS_URL;
       updatePrinterLabel();
       updateSyncBadgeState();
       populateStaffDropdowns();
@@ -683,7 +671,7 @@
       updateSyncBadgeState();
     }
 
- // ==========================================
+    // ==========================================
     // CLOSE DAY FLOW
     // ==========================================
     function confirmCloseDay() {
@@ -979,10 +967,29 @@
     }
 
     // ==========================================
-    // KITCHEN PRINTER LAN SETTINGS & PRINT
+    // RAWBT WEBSOCKET BRIDGE SETTINGS & PRINT
     // ==========================================
+    function normalizeRawbtWsUrl(rawTarget) {
+      let target = String(rawTarget || "").trim();
+      if (!target) {
+        return DEFAULT_RAWBT_WS_URL;
+      }
+      if (/^wss?:\/\//i.test(target)) {
+        return target;
+      }
+      if (/^https?:\/\//i.test(target)) {
+        return target.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
+      }
+      if (/:\d+$/.test(target)) {
+        return "ws://" + target;
+      }
+      return "ws://" + target + ":40213";
+    }
+
     function openPrinterSettingsModal() {
-      document.getElementById("printerIpInput").value = state.printerTarget || "";
+      const input = document.getElementById("printerIpInput");
+      input.value = state.printerTarget || DEFAULT_RAWBT_WS_URL;
+      setPrinterTestStatus("", "");
       updateSyncBadgeState();
       document.getElementById("printerSettingsModal").classList.remove("hidden");
     }
@@ -992,9 +999,10 @@
     }
 
     function savePrinterSettings() {
-      const val = document.getElementById("printerIpInput").value.trim();
-      state.printerTarget = val;
-      localStorage.setItem(STORAGE_KEYS.PRINTER_TARGET, val);
+      const inputVal = document.getElementById("printerIpInput").value;
+      const normalized = normalizeRawbtWsUrl(inputVal);
+      state.printerTarget = normalized;
+      localStorage.setItem(STORAGE_KEYS.PRINTER_TARGET, normalized);
       updatePrinterLabel();
       closePrinterSettingsModal();
     }
@@ -1002,7 +1010,25 @@
     function updatePrinterLabel() {
       const el = document.getElementById("printerStatusLabel");
       if (!el) return;
-      el.textContent = state.printerTarget ? "LAN On" : "LAN";
+      el.textContent = state.printerTarget ? "RawBT On" : "RawBT";
+    }
+
+    function setPrinterTestStatus(type, message) {
+      const box = document.getElementById("printerTestStatus");
+      if (!box) return;
+      if (!message) {
+        box.className = "hidden text-xs font-bold rounded-xl px-3 py-2 border";
+        box.textContent = "";
+        return;
+      }
+      if (type === "ok") {
+        box.className = "text-xs font-bold rounded-xl px-3 py-2 border bg-emerald-50 text-emerald-700 border-emerald-200";
+      } else if (type === "pending") {
+        box.className = "text-xs font-bold rounded-xl px-3 py-2 border bg-amber-50 text-amber-800 border-amber-200";
+      } else {
+        box.className = "text-xs font-bold rounded-xl px-3 py-2 border bg-red-50 text-red-700 border-red-200";
+      }
+      box.textContent = message;
     }
 
     function buildKitchenTicketText(session, newlyOrderedItems) {
@@ -1022,59 +1048,112 @@
         }
       });
       lines.push("=====================");
+      lines.push("");
+      lines.push("");
+      lines.push("");
       return lines.join("\n");
     }
 
-    async function sendKitchenOrderPrint(session, newlyOrderedItems) {
-      if (!newlyOrderedItems || newlyOrderedItems.length === 0) return;
+    function sendViaRawbtWebSocket(wsUrl, payloadText, timeoutMs) {
+      return new Promise((resolve, reject) => {
+        let settled = false;
+        let socket = null;
 
-      const printArea = document.getElementById("kitchenPrintArea");
-      const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        const finishErr = (errMsg) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          try { if (socket) socket.close(); } catch (e) {}
+          reject(new Error(errMsg || "WebSocket error"));
+        };
 
-      const rowsHtml = newlyOrderedItems.map(it => {
-        const memo = String(it.kitchenMemo || "").trim();
-        return `
-          <div style="margin-bottom:6px;padding-bottom:4px;border-bottom:1px dashed #999;">
-            <div style="font-size:15px;font-weight:bold;">${escapeHtml(it.name)} × ${it.quantity}</div>
-            ${memo !== "" ? `<div style="font-size:12px;margin-top:2px;padding-left:6px;">※ ${escapeHtml(memo)}</div>` : ""}
-          </div>
-        `;
-      }).join("");
+        const finishOk = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          try { socket.close(); } catch (e) {}
+          resolve(true);
+        };
 
-      printArea.innerHTML = `
-        <div style="font-size:16px;font-weight:bold;text-align:center;border-bottom:2px solid #000;padding-bottom:4px;margin-bottom:6px;">
-          KITCHEN TICKET
-        </div>
-        <div style="font-size:12px;margin-bottom:6px;">
-          <div>Seat: <b>${escapeHtml(session.tableNo)}</b> | Staff: <b>${escapeHtml(session.staffName)}</b></div>
-          <div>Time: ${escapeHtml(timeStr)}</div>
-        </div>
-        ${rowsHtml}
-      `;
+        const timer = setTimeout(() => {
+          finishErr("WebSocket timeout");
+        }, timeoutMs || 4000);
 
-      let sentToLan = false;
-      if (state.printerTarget) {
-        let targetUrl = state.printerTarget;
-        if (!/^https?:\/\//i.test(targetUrl)) {
-          targetUrl = "http://" + targetUrl + ":9100";
-        }
         try {
-          await fetch(targetUrl, {
-            method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "text/plain" },
-            body: buildKitchenTicketText(session, newlyOrderedItems)
-          });
-          sentToLan = true;
-        } catch (e) {
-          sentToLan = false;
+          socket = new WebSocket(wsUrl);
+        } catch (err) {
+          finishErr("WebSocket init failed");
+          return;
         }
+
+        socket.onopen = () => {
+          try {
+            socket.send(payloadText);
+            setTimeout(finishOk, 250);
+          } catch (err) {
+            finishErr("WebSocket send failed");
+          }
+        };
+
+        socket.onerror = () => {
+          finishErr("WebSocket connection failed");
+        };
+
+        socket.onclose = (ev) => {
+          if (!settled && ev && ev.code !== 1000 && ev.code !== 1005) {
+            finishErr("WebSocket closed (" + ev.code + ")");
+          }
+        };
+      });
+    }
+
+    async function runTestRawbtPrint() {
+      const btn = document.getElementById("btnTestPrint");
+      const currentInput = document.getElementById("printerIpInput").value;
+      const wsUrl = normalizeRawbtWsUrl(currentInput);
+
+      state.printerTarget = wsUrl;
+      localStorage.setItem(STORAGE_KEYS.PRINTER_TARGET, wsUrl);
+      updatePrinterLabel();
+
+      btn.disabled = true;
+      setPrinterTestStatus("pending", `Sending test print to ${wsUrl}...`);
+
+      const testTicket = [
+        "=== RAWBT TEST PRINT ===",
+        "POS  : NC-POS TipsyCatCafe",
+        `WS   : ${wsUrl}`,
+        `Time : ${new Date().toLocaleString()}`,
+        "------------------------",
+        "Test print OK.",
+        "",
+        "",
+        ""
+      ].join("\n");
+
+      try {
+        await sendViaRawbtWebSocket(wsUrl, testTicket, 4000);
+        setPrinterTestStatus("ok", `✅ Test print sent to ${wsUrl}`);
+      } catch (err) {
+        setPrinterTestStatus("err", `Print failed: Check RawBT / Wi-Fi (${wsUrl})`);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function sendKitchenOrderPrint(session, newlyOrderedItems) {
+      if (!newlyOrderedItems || newlyOrderedItems.length === 0) {
+        return { ok: true, skipped: true };
       }
 
-      if (!sentToLan) {
-        try {
-          window.print();
-        } catch (e) {}
+      const wsUrl = normalizeRawbtWsUrl(state.printerTarget);
+      const ticketText = buildKitchenTicketText(session, newlyOrderedItems);
+
+      try {
+        await sendViaRawbtWebSocket(wsUrl, ticketText, 4000);
+        return { ok: true, wsUrl: wsUrl };
+      } catch (err) {
+        return { ok: false, wsUrl: wsUrl, error: err && err.message ? err.message : "Print failed" };
       }
     }
 
@@ -1943,7 +2022,7 @@
     }
 
     // ==========================================
-    // ORDER CONFIRMATION FLOW + KITCHEN PRINT + SYNC
+    // ORDER CONFIRMATION FLOW + RAWBT WS PRINT + SYNC
     // ==========================================
     function openOrderConfirmModal() {
       const session = getActiveSession();
@@ -1961,7 +2040,9 @@
         `;
       }).join("");
 
-      document.getElementById("orderConfirmStatus").classList.add("hidden");
+      const statusEl = document.getElementById("orderConfirmStatus");
+      statusEl.className = "hidden text-center py-3 rounded-xl border font-black";
+      statusEl.textContent = "";
       document.getElementById("orderConfirmActions").classList.remove("hidden");
       document.getElementById("orderConfirmModal").classList.remove("hidden");
     }
@@ -1970,7 +2051,7 @@
       document.getElementById("orderConfirmModal").classList.add("hidden");
     }
 
-    function finalizeOrderItems() {
+    async function finalizeOrderItems() {
       const session = getActiveSession();
       if (!session) return;
       const newlyOrdered = session.items.filter(it => !it.ordered).map(it => ({ ...it }));
@@ -1980,10 +2061,20 @@
       renderCartUI();
       closeMobileCartSheet();
 
-      sendKitchenOrderPrint(session, newlyOrdered);
-
+      const statusEl = document.getElementById("orderConfirmStatus");
       document.getElementById("orderConfirmActions").classList.add("hidden");
-      document.getElementById("orderConfirmStatus").classList.remove("hidden");
+      statusEl.className = "text-center py-3 rounded-xl border font-black bg-slate-50 text-slate-700 border-slate-200";
+      statusEl.textContent = "⏳ Sending order to RawBT...";
+
+      const printResult = await sendKitchenOrderPrint(session, newlyOrdered);
+
+      if (printResult.ok) {
+        statusEl.className = "text-center py-3 rounded-xl border font-black bg-emerald-50 text-emerald-700 border-emerald-200";
+        statusEl.textContent = "✅ Order Confirmed & Sent to Kitchen!";
+      } else {
+        statusEl.className = "text-center py-3 rounded-xl border font-black bg-red-50 text-red-700 border-red-200";
+        statusEl.textContent = "Print failed: Check RawBT / Wi-Fi";
+      }
 
       setTimeout(() => {
         closeOrderConfirmModal();
